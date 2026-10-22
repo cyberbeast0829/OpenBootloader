@@ -34,11 +34,11 @@
 /* ------------------------- Definitions for FDCAN -------------------------- */
 #define FDCANx                            FDCAN2
 
-#define FDCANx_TX_PIN                     GPIO_PIN_6
-#define FDCANx_TX_GPIO_PORT               GPIOB
+#define FDCANx_TX_PIN                     GPIO_PIN_10
+#define FDCANx_TX_GPIO_PORT               GPIOC
 #define FDCANx_TX_AF                      GPIO_AF27
-#define FDCANx_RX_PIN                     GPIO_PIN_7
-#define FDCANx_RX_GPIO_PORT               GPIOB
+#define FDCANx_RX_PIN                     GPIO_PIN_11
+#define FDCANx_RX_GPIO_PORT               GPIOC
 #define FDCANx_RX_AF                      GPIO_AF28
 
 /* 握手（SYNC）用的标准帧 ID，默认 0x128。bootloader 的 CAN 滤波器和上位机

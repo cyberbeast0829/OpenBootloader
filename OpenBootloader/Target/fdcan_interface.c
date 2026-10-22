@@ -143,7 +143,7 @@ void OPENBL_FDCAN_Configuration(void)
   RCC_ConfigFDCANClksrc(RCC_FDCAN_CLKSRC_PLL); // 使用PLL作为FDCAN时钟源
 
   /* Enable all resources clocks */
-  RCC_EnableAHB1PeriphClk(RCC_AHB_PERIPHEN_GPIOB, ENABLE);
+  RCC_EnableAHB1PeriphClk(RCC_AHB_PERIPHEN_GPIOC, ENABLE);
   RCC_EnableAPB2PeriphClk(RCC_APB2_PERIPH_AFIO, ENABLE);
 
   /* Enable FDCAN2 clock */
@@ -154,9 +154,9 @@ void OPENBL_FDCAN_Configuration(void)
            +-------------+
            |   FDCAN2    |
      +-----+-------------+
-     | TX  |    PB6      |
+     | TX  |    PC10     |
      +-----+-------------+
-     | RX  |    PB7      |
+     | RX  |    PC11     |
      +-----+-------------+ */
 
   GPIO_InitStructure.Pin            = FDCANx_TX_PIN;
