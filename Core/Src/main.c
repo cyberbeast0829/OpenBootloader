@@ -39,29 +39,58 @@
 uint32_t appAddr = 0x08008000;
 /* Private function prototypes -----------------------------------------------*/
 static void SystemClock_Config(void);
+static void gate_driver_pins_pull_low(void);
 extern uint32_t ticks;
 /* Private functions ---------------------------------------------------------*/
 
-void GPIO_Init(void)
+/* 预驱输入脚：
+ *   GHS_U=PA8  GHS_V=PA9  GHS_W=PA10
+ *   GLS_U=PB13 GLS_V=PB14 GLS_W=PB15     （CBL89 等当前型号）
+ *   GLS_U=PA7  GLS_V=PB0  GLS_W=PB1      （部分其它型号驱动板）
+ * 旧板宏 MUX1=PB15 在这块板上就是 GLS_W，绝不能像原来那样当普通 GPIO 拉高；
+ * MUX2 在本板也没有接口复用用途，已不再驱动。bootloader 里把所有型号可能
+ * 用作预驱输入的这些脚一起主动驱动为低（PA7 在本板是 NTC 输入、PB0/PB1 未用，
+ * bootloader 不采样这些通道，拉低无害），跳回 App 后由 App 重新初始化。 */
+static void gate_driver_pins_pull_low(void)
 {
   GPIO_InitType GPIO_InitStructure;
+  const uint32_t gpioa_pins = GPIO_PIN_7 | GPIO_PIN_8 | GPIO_PIN_9 | GPIO_PIN_10;
+  const uint32_t gpiob_pins = GPIO_PIN_0 | GPIO_PIN_1
+                            | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15;
 
-  RCC_EnableAHB1PeriphClk(RCC_AHB_PERIPHEN_GPIOB | RCC_AHB_PERIPHEN_GPIOC, ENABLE);
+  RCC_EnableAHB1PeriphClk(RCC_AHB_PERIPHEN_GPIOA | RCC_AHB_PERIPHEN_GPIOB, ENABLE);
+
+  /* 先切成带内部下拉的输入（只有复位后的默认状态），再写 0 输出锁存并
+   * 切成推挽输出，保证全程没有高电平毛刺。 */
+  GPIO_InitStruct(&GPIO_InitStructure);
+  GPIO_InitStructure.GPIO_Mode  = GPIO_MODE_INPUT;
+  GPIO_InitStructure.GPIO_Pull  = GPIO_PULL_DOWN;
+  GPIO_InitStructure.GPIO_Current = GPIO_DC_2mA;
+  GPIO_InitStructure.GPIO_Slew_Rate = GPIO_SLEW_RATE_SLOW;
+
+  GPIO_InitStructure.Pin = gpioa_pins;
+  GPIO_InitPeripheral(GPIOA, &GPIO_InitStructure);
+  GPIO_InitStructure.Pin = gpiob_pins;
+  GPIO_InitPeripheral(GPIOB, &GPIO_InitStructure);
+
+  GPIO_ResetBits(GPIOA, gpioa_pins);
+  GPIO_ResetBits(GPIOB, gpiob_pins);
+
+  GPIO_InitStructure.GPIO_Mode  = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStructure.GPIO_Pull  = GPIO_NO_PULL;
+  GPIO_InitStructure.Pin = gpioa_pins;
+  GPIO_InitPeripheral(GPIOA, &GPIO_InitStructure);
+  GPIO_InitStructure.Pin = gpiob_pins;
+  GPIO_InitPeripheral(GPIOB, &GPIO_InitStructure);
+}
+
+void GPIO_Init(void)
+{
   RCC_EnableAPB2PeriphClk(RCC_APB2_PERIPH_AFIO, ENABLE);
 
-  GPIO_InitStruct(&GPIO_InitStructure);
-
-  GPIO_InitStructure.Pin        = MUX1_GPIO_PIN;
-  GPIO_InitStructure.GPIO_Mode  = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStructure.GPIO_Slew_Rate = GPIO_SLEW_RATE_SLOW;
-  GPIO_InitPeripheral(MUX1_GPIO_PORT, &GPIO_InitStructure);
-  GPIO_SetBits(MUX1_GPIO_PORT, MUX1_GPIO_PIN);
-
-  GPIO_InitStructure.Pin        = MUX2_GPIO_PIN;
-  GPIO_InitStructure.GPIO_Mode  = GPIO_MODE_OUTPUT_PP;
-  GPIO_InitStructure.GPIO_Slew_Rate = GPIO_SLEW_RATE_SLOW;
-  GPIO_InitPeripheral(MUX2_GPIO_PORT, &GPIO_InitStructure);
-  GPIO_SetBits(MUX2_GPIO_PORT, MUX2_GPIO_PIN);
+  /* App 软复位不保留 GPIO 配置：bootloader 一进来就把所有预驱输入脚拉低。
+   * MUX1/MUX2 旧板复用开关在本板没有用途，不再初始化（尤其不能拉高 PB15）。 */
+  gate_driver_pins_pull_low();
 }
 
 /**
@@ -163,5 +192,3 @@ void assert_failed(uint8_t *file, uint32_t line)
   }
 }
 #endif
-
-
