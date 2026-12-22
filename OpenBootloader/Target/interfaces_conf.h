@@ -46,12 +46,4 @@
  * 一起改，否则握手永远收不到 ACK */
 #define SYNC_CAN_ID                       0x128U
 
-/* ------------------------- Definitions for MUX ----------------------------- */
-#define MUX1_GPIO_PIN                     GPIO_PIN_15
-#define MUX1_GPIO_PORT                    GPIOB
-#define MUX2_GPIO_PIN                     GPIO_PIN_13
-#define MUX2_GPIO_PORT                    GPIOC
-
 #endif /* INTERFACES_CONF_H */
-
-
