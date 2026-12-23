@@ -112,18 +112,27 @@ void GetUID(uint8_t *UIDbuf)
         uid_addr = (uint32_t*)(0x1FFFF270);
     }
         
-    for (num = 0; num < UID_LENGTH; num++)
+    /* 原实现循环体里又自增 num 4 次，外层再 +1，UID_LENGTH=12 时会写 14 字节
+     * （UIDbuf[12]/[13] 越界）。ARMCC5 下 Bootloader 的调用者 uid[12] 紧挨着
+     * 保存的 LR，从 Virtual_Com_Port_BuildSerial 返回时跳到非法地址 ->
+     * HardFault -> 反复复位。按 4 字节步进，只写 UID_LENGTH 字节。 */
+    for (num = 0; num < UID_LENGTH; num += 4)
     {
         temp = *(__IO uint32_t *)uid_addr;
         uid_addr++;
         UIDbuf[num] = (uint8_t)temp;
-        num++;
-        UIDbuf[num] = (uint8_t)(temp >> 8);
-        num++;
-        UIDbuf[num] = (uint8_t)(temp >> 16);
-        num++;
-        UIDbuf[num] = (uint8_t)(temp >> 24);
-        num++;
+        if ((uint32_t)num + 1u < UID_LENGTH)
+        {
+            UIDbuf[num + 1u] = (uint8_t)(temp >> 8);
+        }
+        if ((uint32_t)num + 2u < UID_LENGTH)
+        {
+            UIDbuf[num + 2u] = (uint8_t)(temp >> 16);
+        }
+        if ((uint32_t)num + 3u < UID_LENGTH)
+        {
+            UIDbuf[num + 3u] = (uint8_t)(temp >> 24);
+        }
     }
 }
 

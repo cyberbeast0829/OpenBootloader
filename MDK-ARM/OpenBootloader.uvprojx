@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_FULL_LL_DRIVER,USE_HAL_DRIVER,N32H473,HSE_VALUE=24000000</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../OpenBootloader/App;../OpenBootloader/Target;..\Middlewares\N32\OpenBootloader\Modules\USART;..\Middlewares\N32\OpenBootloader\Modules\FDCAN;..\Middlewares\N32\OpenBootloader\Modules\Mem;..\Middlewares\N32\OpenBootloader\Core;..\Drivers\n32h47x_48x_std_periph_driver\Inc;..\Drivers\CMSIS\core;..\Drivers\CMSIS\device</IncludePath>
+              <IncludePath>../Core/Inc;../OpenBootloader/App;../OpenBootloader/Target;..\Middlewares\N32\OpenBootloader\Modules\USART;..\Middlewares\N32\OpenBootloader\Modules\FDCAN;..\Middlewares\N32\OpenBootloader\Modules\Mem;..\Middlewares\N32\OpenBootloader\Core;..\Drivers\n32h47x_48x_std_periph_driver\Inc;..\Drivers\CMSIS\core;..\Drivers\CMSIS\device;..\Drivers\n32h47x_48x_usbfsd_driver\inc</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -453,6 +453,46 @@
               <FileName>fdcan_interface.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\OpenBootloader\Target\fdcan_interface.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_desc.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_desc.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_endp.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_endp.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_istr.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_istr.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_prop.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_prop.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_pwr.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_pwr.c</FilePath>
+            </File>
+            <File>
+              <FileName>usb_slcan.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\usb_slcan.c</FilePath>
+            </File>
+            <File>
+              <FileName>slcan_codec.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\OpenBootloader\Target\slcan_codec.c</FilePath>
             </File>
           </Files>
         </Group>
@@ -633,6 +673,41 @@
               <FileName>n32h47x_48x_xspi.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Drivers\n32h47x_48x_std_periph_driver\Src\n32h47x_48x_xspi.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Drivers/n32h47x_48x_usbfsd_driver</GroupName>
+          <Files>
+            <File>
+              <FileName>usbfsd_core.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_core.c</FilePath>
+            </File>
+            <File>
+              <FileName>usbfsd_init.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_init.c</FilePath>
+            </File>
+            <File>
+              <FileName>usbfsd_int.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_int.c</FilePath>
+            </File>
+            <File>
+              <FileName>usbfsd_mem.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_mem.c</FilePath>
+            </File>
+            <File>
+              <FileName>usbfsd_regs.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_regs.c</FilePath>
+            </File>
+            <File>
+              <FileName>usbfsd_sil.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Drivers\n32h47x_48x_usbfsd_driver\src\usbfsd_sil.c</FilePath>
             </File>
           </Files>
         </Group>

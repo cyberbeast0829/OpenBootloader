@@ -53,6 +53,7 @@
 **/
 #include "n32h47x_48x_it.h"
 #include "main.h"
+#include "usb_istr.h"
 
 uint32_t ticks = 0;
 
@@ -160,3 +161,12 @@ void SysTick_Handler(void)
 /** N32H47X Peripherals Interrupt Handlers, interrupt handler's name please refer 
      to the startup file (startup_n32h4xx.s) **/
 
+void USB_FS_LP_IRQHandler(void)
+{
+    USB_Istr();
+}
+
+void USB_FS_WKUP_IRQHandler(void)
+{
+    EXTI_ClrITPendBit(EXTI_LINE18);
+}
