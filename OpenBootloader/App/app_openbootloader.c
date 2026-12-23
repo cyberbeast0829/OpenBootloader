@@ -29,6 +29,8 @@
 #include "openbl_usart_cmd.h"
 #include "openbl_fdcan_cmd.h"
 #include "systemmemory_interface.h"
+#include "usb.h"
+#include "usb_slcan.h"
 
 #include "openbl_core.h"
 #include "openbl_mem.h"
@@ -123,6 +125,13 @@ void OpenBootloader_Init(void)
   */
 void OpenBootloader_DeInit(void)
 {
+  /* GO sends its two ACKs into the software SLCAN TX ring and then jumps
+   * immediately; make sure they actually leave the CDC IN endpoint first,
+   * otherwise the host gets a serial disconnect before seeing the ACKs. */
+  usb_slcan_flush();
+  /* Detach the CDC device and disable/clear the USB interrupts before the
+   * App starts its own USB initialisation (see USB_CDC_DeInitForJump()). */
+  USB_CDC_DeInitForJump();
   System_DeInit();
 }
 
@@ -146,5 +155,3 @@ uint32_t OpenBootloader_ProtocolDetection(void)
   }
   return interface_detected;
 }
-
-

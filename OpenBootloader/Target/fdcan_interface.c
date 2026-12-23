@@ -25,6 +25,7 @@
 #include "fdcan_interface.h"
 #include "iwdg_interface.h"
 #include "interfaces_conf.h"
+#include "usb_slcan.h"
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
@@ -35,6 +36,19 @@ static FDCAN_FilterType     sFilterConfig;
 static FDCAN_TxHeaderType   TxHeader;
 static FDCAN_RxHeaderType   RxHeader;
 static FDCAN_MsgRamType     fdcanMsgRamInfo;
+
+/* Where the CAN frames of the OpenBootloader CAN protocol come from.
+ * Physical FDCAN2 keeps its original behaviour; the USB CDC-SLCAN virtual
+ * bus is a second frame source feeding the exact same command layer.  The
+ * source is locked by the first valid SYNC frame (physical checked first). */
+typedef enum
+{
+  CAN_FRAME_SOURCE_NONE = 0,
+  CAN_FRAME_SOURCE_FDCAN,
+  CAN_FRAME_SOURCE_SLCAN
+} CAN_FrameSourceType;
+
+static CAN_FrameSourceType can_frame_source = CAN_FRAME_SOURCE_NONE;
 
 /* Exported variables --------------------------------------------------------*/
 uint8_t TxData[FDCAN_RAM_BUFFER_SIZE];
@@ -182,12 +196,21 @@ void OPENBL_FDCAN_Configuration(void)
 uint8_t OPENBL_FDCAN_ProtocolDetection(void)
 {
   uint8_t detected = 0;
+  uint32_t frame_id = 0;
+  uint8_t frame_data[8];
+  uint8_t frame_len = 0;
+
+  /* The USB CDC-SLCAN host sends its channel-setup commands (C/S6/M0/A1/O)
+   * before its first CAN SYNC frame, so keep the SLCAN line parser running
+   * while we are still waiting for an interface to be detected. */
+  usb_slcan_poll();
 
   /* check if FIFO 0 receive at least one message */
   if (FDCAN_GetRxFifoFillLevel(FDCANx, FDCAN_RX_FIFO0) > 0)
   {
     if (SYNC_BYTE == OPENBL_FDCAN_ReadByte()) {
       detected = 1;
+      can_frame_source = CAN_FRAME_SOURCE_FDCAN;
       /* 回 SYNC 帧自己的 CAN ID（0x128）。TxHeader.ID 在 Init 里是 0，只有
        * GetCommandOpcode 才会按收到的命令更新，不在这里补一句握手 ACK 会发到
        * ID 0，blcan.py 的 sync() 只等 0x128，于是握手永远超时。 */
@@ -195,9 +218,22 @@ uint8_t OPENBL_FDCAN_ProtocolDetection(void)
       OPENBL_FDCAN_SendByte(ACK_BYTE);
     }
   }
-  else
+  else if (usb_slcan_can_rx_available())
   {
-    detected = 0;
+    /* Virtual CDC-SLCAN CAN bus: only the SYNC byte on a standard frame
+     * selects this source (a plain USB enumeration never does). */
+    if (usb_slcan_can_rx_pop(&frame_id, frame_data, &frame_len))
+    {
+      RxHeader.ID = frame_id;
+      TxHeader.ID = frame_id;
+      RxData[0] = (frame_len > 0u) ? frame_data[0] : 0u;
+      if ((frame_len > 0u) && (frame_data[0] == SYNC_BYTE))
+      {
+        can_frame_source = CAN_FRAME_SOURCE_SLCAN;
+        detected = 1;
+        OPENBL_FDCAN_SendByte(ACK_BYTE);
+      }
+    }
   }
 
   return detected;
@@ -211,29 +247,53 @@ uint8_t OPENBL_FDCAN_GetCommandOpcode(void)
 {
   uint8_t command_opc      = 0x0;
   ErrorStatus status       = SUCCESS;
+  uint32_t frame_id;
+  uint8_t frame_data[8];
+  uint8_t frame_len;
+  uint32_t i;
 
   for (;;)
   {
-    /* check if FIFO 0 receive at least one message.  Kick the IWDG while waiting:
-     * the APP enables it and it survives the reset into the bootloader, so a host
-     * that pauses between commands must not let it expire. */
-    while (FDCAN_GetRxFifoFillLevel(FDCANx, FDCAN_RX_FIFO0) < 1)
+    if (can_frame_source == CAN_FRAME_SOURCE_SLCAN)
     {
-      OPENBL_IWDG_Refresh();
+      /* Wait for the next frame on the virtual CDC-SLCAN bus.  Poll the
+       * SLCAN parser and keep the IWDG alive while waiting. */
+      while (!usb_slcan_can_rx_pop(&frame_id, frame_data, &frame_len))
+      {
+        usb_slcan_poll();
+        OPENBL_IWDG_Refresh();
+      }
+      RxHeader.ID = frame_id;
+      TxHeader.ID = frame_id;
+      for (i = 0u; i < 8u; i++)
+      {
+        RxData[i] = (i < frame_len) ? frame_data[i] : 0u;
+      }
+      command_opc = (uint8_t)RxHeader.ID;
     }
-
-    /* Retrieve Rx messages from RX FIFO0 */
-    status = FDCAN_GetRxMsg(FDCANx, FDCAN_RX_FIFO0, &RxHeader, RxData);
-
-    /* Check for errors */
-    if (status == ERROR)
+    else
     {
-      command_opc = ERROR_COMMAND;
-      break;
-    }
+      /* check if FIFO 0 receive at least one message.  Kick the IWDG while waiting:
+       * the APP enables it and it survives the reset into the bootloader, so a host
+       * that pauses between commands must not let it expire. */
+      while (FDCAN_GetRxFifoFillLevel(FDCANx, FDCAN_RX_FIFO0) < 1)
+      {
+        OPENBL_IWDG_Refresh();
+      }
 
-    command_opc = RxHeader.ID;
-    TxHeader.ID = RxHeader.ID;
+      /* Retrieve Rx messages from RX FIFO0 */
+      status = FDCAN_GetRxMsg(FDCANx, FDCAN_RX_FIFO0, &RxHeader, RxData);
+
+      /* Check for errors */
+      if (status == ERROR)
+      {
+        command_opc = ERROR_COMMAND;
+        break;
+      }
+
+      command_opc = RxHeader.ID;
+      TxHeader.ID = RxHeader.ID;
+    }
 
     /* SYNC 是握手而不是命令：已经进入命令模式的设备（检测已锁存）再收到 SYNC 时
      * 回 ACK 并继续等真正的命令，而不是回 NACK。blcan.py 的 upgrade --sync 依赖
@@ -256,6 +316,21 @@ uint8_t OPENBL_FDCAN_GetCommandOpcode(void)
 uint8_t OPENBL_FDCAN_ReadByte(void)
 {
   uint8_t buf[8];
+  uint32_t frame_id;
+  uint8_t frame_data[8];
+  uint8_t frame_len;
+
+  if (can_frame_source == CAN_FRAME_SOURCE_SLCAN)
+  {
+    while (!usb_slcan_can_rx_pop(&frame_id, frame_data, &frame_len))
+    {
+      usb_slcan_poll();
+      OPENBL_IWDG_Refresh();
+    }
+    RxHeader.ID = frame_id;
+    TxHeader.ID = frame_id;
+    return (frame_len > 0u) ? frame_data[0] : 0u;
+  }
 
   /* check if FIFO 0 receive at least one message */
   while (FDCAN_GetRxFifoFillLevel(FDCANx, FDCAN_RX_FIFO0) < 1)
@@ -275,6 +350,27 @@ uint8_t OPENBL_FDCAN_ReadByte(void)
   */
 void OPENBL_FDCAN_ReadBytes(uint8_t *Buffer, uint32_t BufferSize)
 {
+  uint32_t frame_id;
+  uint8_t frame_data[8];
+  uint8_t frame_len;
+  uint32_t i;
+
+  if (can_frame_source == CAN_FRAME_SOURCE_SLCAN)
+  {
+    while (!usb_slcan_can_rx_pop(&frame_id, frame_data, &frame_len))
+    {
+      usb_slcan_poll();
+      OPENBL_IWDG_Refresh();
+    }
+    RxHeader.ID = frame_id;
+    TxHeader.ID = frame_id;
+    for (i = 0u; (i < 8u) && (i < BufferSize); i++)
+    {
+      Buffer[i] = (i < frame_len) ? frame_data[i] : 0u;
+    }
+    return;
+  }
+
   /* check if FIFO 0 receive at least one message */
   while (FDCAN_GetRxFifoFillLevel(FDCANx, FDCAN_RX_FIFO0) < 1)
   {
@@ -293,6 +389,13 @@ void OPENBL_FDCAN_ReadBytes(uint8_t *Buffer, uint32_t BufferSize)
 void OPENBL_FDCAN_SendByte(uint8_t Byte)
 {
   TxHeader.DataLength = FDCAN_DLC_BYTES_1;
+
+  if (can_frame_source == CAN_FRAME_SOURCE_SLCAN)
+  {
+    /* One classic 11-bit CAN frame on the virtual CDC-SLCAN bus. */
+    (void)usb_slcan_can_tx(TxHeader.ID, &Byte, 1u);
+    return;
+  }
 
   while (FDCAN_GetTxFifoFreeLevel(FDCANx) == 0)
   {}
@@ -316,6 +419,24 @@ void OPENBL_FDCAN_SendByte(uint8_t Byte)
 void OPENBL_FDCAN_SendBytes(uint8_t *Buffer, uint32_t BufferSize)
 {
   TxHeader.DataLength = BufferSize;
+
+  if (can_frame_source == CAN_FRAME_SOURCE_SLCAN)
+  {
+    /* In this module BufferSize is an FDCAN DLC constant
+     * (FDCAN_DLC_BYTES_8 = 8 << 16), not a byte count.  Decode the classic
+     * CAN length; also tolerate a plain 1..8 if a caller ever passes one. */
+    uint32_t len = (BufferSize >> 16) & 0xFu;
+    if ((len == 0u) && (BufferSize > 0u) && (BufferSize <= 8u))
+    {
+      len = BufferSize;
+    }
+    if (len > 8u)
+    {
+      len = 8u;
+    }
+    (void)usb_slcan_can_tx(TxHeader.ID, Buffer, (uint8_t)len);
+    return;
+  }
 
   while (FDCAN_GetTxFifoFreeLevel(FDCANx) == 0)
   {}

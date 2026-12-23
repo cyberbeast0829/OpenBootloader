@@ -23,10 +23,21 @@
 #include "flash_interface.h"
 #include "interfaces_conf.h"
 #include "iwdg_interface.h"
+#include "usb.h"
+#include "usb_pwr.h"
+#include "usb_slcan.h"
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
 #define BOOTLOADER_MAGIC_VALUE  0xB00710ADU
+
+/* No host activity: jump to the App after this many ticks (1 ms SysTick). */
+#define BOOT_WAIT_MS             200U
+/* If the USB host has already enumerated the CDC device (or is opening the
+ * COM port), give it a little longer to send the first SLCAN/CAN SYNC.  This
+ * only matters for cold-boot recovery (no magic from the App); an App that
+ * asked for the bootloader keeps force_bootloader=1 and never times out. */
+#define BOOT_USB_GRACE_MS        1500U
 /*
  * Direct pointer to the UNINIT RAM location shared with APP.
  * Must match APP's _reboot_cookie address (RW_IRAM2 in scatter file = 0x20023FF0).
@@ -119,7 +130,11 @@ int main(void)
 
   GPIO_Init();
 
+  NVIC_PriorityGroupConfig(NVIC_PriorityGroup_4);
+
   OpenBootloader_Init();
+  /* CDC-only USB device + SLCAN virtual CAN bus (see usb_slcan.c). */
+  MX_USB_Init();
 
 	Common_EnableIrq();
 
@@ -131,8 +146,18 @@ int main(void)
     OPENBL_IWDG_Refresh();
 
     if (0 == OpenBootloader_ProtocolDetection()) {
-      if (!force_bootloader && (ticks - last_ticks > 200)) { // 如果没有任何接口被检测到，则跳转到APP
-        OPENBL_FLASH_JumpToAddress(appAddr);
+      if (!force_bootloader && (usb_cdc_dtr == 0u)) {
+        uint32_t elapsed = ticks - last_ticks;
+        if (elapsed > BOOT_WAIT_MS) {
+          /* A host that enumerated the CDC gets a grace window to open the
+           * COM port (which asserts DTR) and send its SYNC.  With no host
+           * attached (bDeviceState still UNCONNECTED) the old 200 ms rule
+           * applies unchanged. */
+          if ((bDeviceState == UNCONNECTED) ||
+              (elapsed > (BOOT_WAIT_MS + BOOT_USB_GRACE_MS))) {
+            OPENBL_FLASH_JumpToAddress(appAddr);
+          }
+        }
       }
     }
   }
